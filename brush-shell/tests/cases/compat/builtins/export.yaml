@@ -14,6 +14,19 @@ cases:
       export MY_TEST_VAR="changed value"
       env | grep MY_TEST_VAR
 
+  - name: "Child commands inherit only the current exported values"
+    stdin: |
+      export BRUSH_EXPORTED=outer
+      BRUSH_PRIVATE=hidden
+      BRUSH_EXPORTED=inner BRUSH_ONCE='a=b c' bash -c '
+        echo "$BRUSH_EXPORTED:${BRUSH_PRIVATE-missing}"
+        printenv BRUSH_ONCE
+        unset BRUSH_EXPORTED
+        printenv BRUSH_EXPORTED || echo missing
+      '
+      printenv BRUSH_EXPORTED
+      printenv BRUSH_ONCE || echo missing
+
   - name: "Exporting array"
     stdin: |
       export arr=(a 1 2)

@@ -170,6 +170,18 @@ impl<SE: extensions::ShellExtensions> std::ops::DerefMut for ShellForCommand<'_,
     }
 }
 
+// Command-local assignments are already exported in the innermost scope.
+// As in bash, omit names declared for export but never assigned a value.
+fn exported_variables(
+    shell: &Shell<impl ShellExtensions>,
+) -> impl Iterator<Item = (&str, Cow<'_, str>)> {
+    shell
+        .env()
+        .iter_exported()
+        .filter(|(_, var)| var.value().is_set())
+        .map(|(name, var)| (name.as_str(), var.value().to_cow_str(shell)))
+}
+
 /// Composes a `std::process::Command` to execute the given command. Appropriately
 /// configures the command name and arguments, redirections, injected file
 /// descriptors, environment variables, etc.
@@ -207,13 +219,8 @@ pub fn compose_std_command<S: AsRef<OsStr>, SE: extensions::ShellExtensions>(
 
     // Add in exported variables.
     if !empty_env {
-        for (k, v) in context.shell.env().iter_exported() {
-            // NOTE: To match bash behavior, we only include exported variables
-            // that are set (i.e., have a value). This means a variable that
-            // shows up in `declare -p` but has no *set* value will be omitted.
-            if v.value().is_set() {
-                cmd.env(k.as_str(), v.value().to_cow_str(context.shell).as_ref());
-            }
+        for (name, value) in exported_variables(context.shell) {
+            cmd.env(name, value.as_ref());
         }
     }
 
@@ -852,7 +859,10 @@ pub(crate) fn execute_external_command(
         });
     }
 
-    let child_handle = monocp::spawn_with_context(&argv, &cwd, &fds).map_err(|msg| {
+    let env = exported_variables(context.shell)
+        .map(|(name, value)| (name.to_owned(), value.into_owned()))
+        .collect::<Vec<_>>();
+    let child_handle = monocp::spawn_with_context(&argv, &cwd, &fds, &env).map_err(|msg| {
         error::ErrorKind::FailedToExecuteCommand(command.clone(), std::io::Error::other(msg))
     })?;
 

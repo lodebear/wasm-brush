@@ -46,7 +46,8 @@ interface monocp {
   /// Spawn a command on the host.
   ///
   /// argv[0] is the command name. Returns a child handle on success.
-  spawn-with-context: func(argv: list<string>, cwd: string, fds: list<fd-binding>) -> result<u64, string>;
+  /// env is the complete child environment, including command-local assignments.
+  spawn-with-context: func(argv: list<string>, cwd: string, fds: list<fd-binding>, env: list<tuple<string, string>>) -> result<u64, string>;
 
   /// Wait for a previously spawned child to complete.
   wait-child: func(child-handle: u64) -> result<s32, string>;
